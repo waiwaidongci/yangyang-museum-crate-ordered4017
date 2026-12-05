@@ -17,3 +17,8 @@ class RunState(StrEnum):
 class Verdict(StrEnum):
     APPROVE = "approve"
     REJECT = "reject"
+
+
+class VehicleEventKind(StrEnum):
+    SEAL = "seal"
+    MEASUREMENT = "measurement"

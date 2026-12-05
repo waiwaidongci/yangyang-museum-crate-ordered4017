@@ -31,6 +31,7 @@ curl --fail http://127.0.0.1:18328/api/workflow
 5. 审核员检查 比例优势有序 Logistic 分类 指标 `holdout_crate_ranked_probability_score`。门槛为 ≤ 0.19，低质量输出只能拒绝。
 6. 审核员向 `PUT /api/runs/{id}/review` 写入 `approve` 或 `reject` 及说明。
 7. 下游从 `GET /api/runs/{id}/release` 取带输入 SHA-256 的发布清单，并从同前缀的 `release.csv` 获取观测级或特征级交付。
+8. 分析员按已获批发布向 `POST /api/runs/{id}/vehicles` 建巡展车并报三档实测箱数；装配台逐箱 `POST /api/vehicles/{id}/seal` 封箱，迟到的实测经 `POST /api/vehicles/{id}/measurements` 补录，任何角色可 `GET /api/vehicles/{id}` 按车回读概率与配垫。
 
 登录请求样例
 
@@ -54,6 +55,19 @@ curl --fail http://127.0.0.1:18328/api/auth/login \
 比例优势 Logistic 用同一组系数和严格递增的两条累计分隔点拟合三档，档位概率来自两条累计曲线之差。固定分层留出，按两道累计阈值的平方概率误差均值评分，同时比较既有档位频率基线。最高概率达不到验收设定或读数超出拟合支持时，放到试块复查。
 
 审核后 `capacity` 代表装配台可处理的整箱工位数，按最早提箱、较大预期档位、箱号排序。按空箱交接点与厚度分别汇总填料套数，单列待试块和超出现班容量的箱号。容量 0 仅返回待办，实物装配仍由交接员复验。
+
+## 巡展车整箱配垫
+
+巡展车按实测档数领齐了一套一箱的垫套（薄 12 mm、标准 20 mm、厚 32 mm 各若干），箱号对照表却丢了。分析员凭已获批的发布向 `POST /api/runs/{id}/vehicles` 建车，除车名外只报三档实测箱数，三档之和须等于发布中的候选箱数（`review=true` 的试块复查箱不入车）。各箱获批的三档概率被当作独立估计，按全车三档箱数联合重算每箱后验概率：
+
+- 已封箱的垫套随箱走，不入余套，也不作实测依据；
+- 余套 = 各档实测箱数减去该档已封出的套数；
+- 用余套给未封箱配垫，使 `expected_correct_crates`（预计用对厚度的箱数）最大；
+- 迟到的实测记录经 `POST /api/vehicles/{id}/measurements` 补录，即使与已封垫套厚度不同也照实更新全车概率，未封箱重新配垫；
+- 封箱经 `POST /api/vehicles/{id}/seal` 办理，`Idempotency-Key` 重试返回原确认，不重复扣套；另带 `pad_mm` 可指定余套厚度，缺省按当前重算后的建议；
+- 封箱与补录都锁车级行，按确认先后（`sequence`）落账，并发到达的请求不会各自扣一遍库存。
+
+`GET /api/vehicles/{id}` 按车回读各箱的获批概率、重算后的三档概率、推荐厚度、实测档位、是否封箱与配垫厚度，以及全车各档垫套合计、实测箱数与事件流水。`POST /api/runs/{id}/vehicles` 的车名在同一车场唯一，重复使用同一 `Idempotency-Key` 且内容一致时原样返回。
 
 ## 观测与算法
 

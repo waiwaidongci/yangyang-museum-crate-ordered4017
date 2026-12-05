@@ -13,7 +13,7 @@ from src.enums import Role
 from src.errors import configure_errors
 from src.middleware import limit_body, request_context
 from src.models import audit
-from src.routes import auth, datasets, reviews, runs
+from src.routes import auth, datasets, reviews, runs, vehicles
 from src.security import require
 
 
@@ -39,7 +39,8 @@ app = FastAPI(title=contract.TITLE, description=contract.WORKFLOW, version="1.0.
 configure_errors(app)
 app.middleware("http")(limit_body)
 app.middleware("http")(request_context)
-for router in (auth.router, datasets.router, runs.router, reviews.router):
+for router in (auth.router, datasets.router, runs.router, reviews.router,
+               vehicles.runs_router, vehicles.vehicles_router):
     app.include_router(router, prefix="/api")
 
 
@@ -60,6 +61,10 @@ def workflow():
         "observation": contract.Observation.model_json_schema(),
         "parameters": contract.Parameters.model_json_schema(),
         "handoff_rule": contract.RULE, "handoff_route": "/api/runs/{run_id}/release/crate-padding-trials",
+        "vehicle_route": "/api/runs/{run_id}/vehicles",
+        "vehicle_seal_route": "/api/vehicles/{vehicle_id}/seal",
+        "vehicle_measurement_route": "/api/vehicles/{vehicle_id}/measurements",
+        "vehicle_readback_route": "/api/vehicles/{vehicle_id}",
     }
 
 
